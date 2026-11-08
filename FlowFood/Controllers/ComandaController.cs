@@ -261,47 +261,49 @@ namespace FlowFood.Controllers
       return Ok(new { mensaje = "Cuenta cobrada exitosamente." });
     }
 
-        // ==========================================
-        // METODO PRIVADO: Mapeo manual a DTO
-        // ==========================================
-        private ComandaDto MapearComandaDto(Comanda comanda)
+    // ==========================================
+    // METODO PRIVADO: Mapeo manual a DTO
+    // ==========================================
+    private ComandaDto MapearComandaDto(Comanda comanda)
+    {
+        return new ComandaDto
         {
-            return new ComandaDto
+            Id = comanda.Id,
+            TipoPedido = ObtenerNombreTipoPedido(comanda.TipoPedido),
+            NumeroMesa = comanda.NumeroMesa,
+
+            NumeroPlato = 1,
+
+            Prioridad = comanda.Prioridad,
+            PlataformaNombre = comanda.Plataforma?.Nombre,
+
+            // --- CAMPOS DEL CLIENTE ---
+            NombreClienteLlevar = comanda.NombreClienteLlevar,
+            ClienteNombre = comanda.Cliente?.Nombre,
+            ClienteTelefono = comanda.Cliente?.Telefono,
+            ClienteDireccion = comanda.Cliente?.Direccion,
+            ClienteReferencias = comanda.Cliente?.Referencias,
+            // ----------------------------------
+
+            HoraEntrega = comanda.FechaHoraAgendada,
+            Subtotal = comanda.Subtotal,
+            Total = comanda.Total,
+            FechaRegistro = comanda.FechaRegistro,
+            Estado = ObtenerNombreEstatus(comanda.Estatus),
+
+            Detalles = comanda.Detalles?.Select(d => new ComandaDetalleDto
             {
-                Id = comanda.Id,
-                TipoPedido = ObtenerNombreTipoPedido(comanda.TipoPedido),
-                NumeroMesa = comanda.NumeroMesa,
-                NumeroPlato = comanda.NumeroPlato,
-                Prioridad = comanda.Prioridad,
-                PlataformaNombre = comanda.Plataforma?.Nombre,
-
-                // --- CAMPOS DEL CLIENTE ---
-                NombreClienteLlevar = comanda.NombreClienteLlevar,
-                ClienteNombre = comanda.Cliente?.Nombre,
-                ClienteTelefono = comanda.Cliente?.Telefono,
-                ClienteDireccion = comanda.Cliente?.Direccion,
-                ClienteReferencias = comanda.Cliente?.Referencias,
-                // ----------------------------------
-
-                HoraEntrega = comanda.FechaHoraAgendada,
-                Subtotal = comanda.Subtotal,
-                Total = comanda.Total,
-                FechaRegistro = comanda.FechaRegistro,
-                Estado = ObtenerNombreEstatus(comanda.Estatus),
-
-                Detalles = comanda.Detalles?.Select(d => new ComandaDetalleDto
-                {
-                    Id = d.Id,
-                    NumeroPlato = d.NumeroPlato,
-                    PlatilloId = d.PlatilloId,
-                    PlatilloNombre = d.Platillo?.Nombre,
-                    Cantidad = d.Cantidad,
-                    PrecioUnitario = d.PrecioUnitario,
-                    Subtotal = d.Subtotal,
-                    Notas = d.Notas
-                }).ToList() ?? new List<ComandaDetalleDto>()
-            };
-        }
+                Id = d.Id,
+                NumeroPlato = d.NumeroPlato,
+                PlatilloId = d.PlatilloId,
+                PlatilloNombre = d.Platillo?.Nombre,
+                Cantidad = d.Cantidad,
+                PrecioUnitario = d.PrecioUnitario,
+                Subtotal = d.Subtotal,
+                Notas = d.Notas
+            }).ToList() ?? new List<ComandaDetalleDto>()
+        };
+    }
 
         private string ObtenerNombreTipoPedido(int tipo) => tipo switch
     {
