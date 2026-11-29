@@ -16,17 +16,24 @@ namespace FlowFood.Repositorio
     // Consultas
     public async Task<ICollection<Platillo>> GetPlatillosAsync()
     {
-      return await _context.Platillos.OrderBy(p => p.Nombre).ToListAsync();
+      return await _context.Platillos
+                .Include(p => p.Categoria)
+                .OrderBy(p => p.Nombre)
+                .ToListAsync();
     }
 
     public async Task<Platillo> GetPlatilloAsync(int id)
     {
-      return await _context.Platillos.FirstOrDefaultAsync(p => p.Id == id);
+      return await _context.Platillos
+                .Include(p => p.Categoria)
+                .FirstOrDefaultAsync(p => p.Id == id);
     }
 
     public async Task<Platillo> GetPlatilloXCodigoAsync(string codigo)
     {
-      return await _context.Platillos.FirstOrDefaultAsync(p => p.Codigo.Trim() == codigo.Trim());
+      return await _context.Platillos
+                .Include(p => p.Categoria)
+                .FirstOrDefaultAsync(p => p.Codigo.Trim() == codigo.Trim());
     }
 
     // Para validaciones

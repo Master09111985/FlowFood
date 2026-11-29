@@ -13,6 +13,8 @@ namespace FlowFood.Models.Dtos
 
         public string Descripcion { get; set; }
 
+        public int? IdCategoria { get; set; }
+
         [Required(ErrorMessage = "El precio es obligatorio")]
         [Range(0.01, double.MaxValue, ErrorMessage = "El precio debe ser mayor a cero")]
         public decimal Precio { get; set; }

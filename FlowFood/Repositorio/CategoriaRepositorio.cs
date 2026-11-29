@@ -30,11 +30,12 @@ namespace FlowFood.Repositorio
     }
     public async Task<bool> ExisteCategoriaXNombreAsync(string nombre)
     {
-      return await _context.Categorias.AnyAsync(c => c.Nombre.ToLower().Trim() == nombre);
+        var normalizado = (nombre ?? string.Empty).ToLower().Trim();
+        return await _context.Categorias.AnyAsync(c => c.Nombre.ToLower().Trim() == normalizado);
     }
 
-    // Esto es para el CRUD
-    public async Task<bool> CrearCategoriaAsync(Categoria categoria)
+        // Esto es para el CRUD
+        public async Task<bool> CrearCategoriaAsync(Categoria categoria)
     {
       _context.Categorias.Add(categoria);
       return await GuardarAsync();

@@ -95,6 +95,7 @@ namespace FlowFood.Controllers
             {
                 Nombre = crearPlatilloDto.Nombre,
                 Descripcion = crearPlatilloDto.Descripcion,
+                IdCategoria = crearPlatilloDto.IdCategoria,
                 Precio = crearPlatilloDto.Precio,
                 Codigo = codigoGenerado,
                 FotoUrl = uploadResult.SecureUrl.ToString(),
@@ -162,6 +163,7 @@ namespace FlowFood.Controllers
                 Id = actualizarDto.Id,
                 Nombre = actualizarDto.Nombre,
                 Descripcion = actualizarDto.Descripcion,
+                IdCategoria = actualizarDto.IdCategoria,
                 Precio = actualizarDto.Precio,
                 Codigo = platilloActual.Codigo,
                 FotoUrl = rutaFotoFinal,
@@ -279,7 +281,9 @@ namespace FlowFood.Controllers
                 Codigo = platillo.Codigo,
                 FotoUrl = platillo.FotoUrl,
                 FechaRegistro = platillo.FechaRegistro,
-                Estado = platillo.Estado
+                Estado = platillo.Estado,
+                IdCategoria = platillo.IdCategoria,
+                CategoriaNombre = platillo.Categoria?.Nombre
             };
         }
 

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FlowFood.Models
 {
@@ -19,5 +20,10 @@ namespace FlowFood.Models
         public DateTime FechaRegistro { get; set; }
         [Required]
         public bool Estado { get; set; }
+
+        // Relación con Categoría
+        public int? IdCategoria { get; set; }
+        [ForeignKey("IdCategoria")]
+        public Categoria? Categoria { get; set; }
     }
 }
