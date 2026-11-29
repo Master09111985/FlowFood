@@ -20,6 +20,14 @@ namespace FlowFood.Controllers
             _comandaRepo = comandaRepo;
         }
 
+        // Helper: Valida si un turno (guardado en UTC) pertenece a un día anterior en hora de Aguascalientes (UTC-6)
+        private static bool EsTurnoDeDiaAnterior(DateTime fechaAperturaUtc)
+        {
+            var hoyLocal = DateTime.UtcNow.AddHours(-6).Date;
+            var aperturaLocal = fechaAperturaUtc.AddHours(-6).Date;
+            return aperturaLocal < hoyLocal;
+        }
+
         // ==========================================
         // 1. VERIFICAR TURNO Y ABRIR CAJA (FONDO)
         // ==========================================
@@ -68,6 +76,10 @@ namespace FlowFood.Controllers
             // Verificamos si el cajero tiene caja abierta
             var turno = await _cajaRepo.ObtenerTurnoAbiertoAsync(dto.UsuarioCajeroId);
             if (turno == null) return BadRequest("No tienes una caja abierta para cobrar.");
+
+            // CANDADO DIARIO: No permitir cobros en un turno de un día anterior
+            if (EsTurnoDeDiaAnterior(turno.FechaApertura))
+                return BadRequest("Tu turno abierto corresponde a un día anterior. Debes realizar el corte pendiente antes de cobrar.");
 
             // Si viene una lista de pagos (Cobro Mixto), validamos que sume el total y registramos cada parte
             if (dto.Pagos != null && dto.Pagos.Count > 0)
@@ -128,6 +140,10 @@ namespace FlowFood.Controllers
             var turno = await _cajaRepo.ObtenerTurnoPorIdAsync(dto.TurnoId);
             if (turno == null || !turno.EstaAbierta)
                 return BadRequest("El turno de caja no es válido o ya está cerrado.");
+
+            // CANDADO DIARIO: No permitir retiros en un turno de un día anterior
+            if (EsTurnoDeDiaAnterior(turno.FechaApertura))
+                return BadRequest("Tu turno abierto corresponde a un día anterior. Realiza el corte pendiente antes de registrar pagos a proveedores.");
 
             // Validar credenciales de supervisor
             var supervisor = await _cajaRepo.AutenticarSupervisorAsync(dto.SupervisorUsuario, dto.SupervisorPassword);
@@ -192,7 +208,8 @@ namespace FlowFood.Controllers
             // Fórmula del cajón físico: Fondo + Entradas Efectivo - Salidas Efectivo
             decimal efectivoCalculado = turno.FondoInicial + ventasEfectivo - salidasProveedores;
 
-            turno.FechaCierre = DateTime.UtcNow;
+            // Si viene una fecha de cierre extemporánea desde Angular, la usamos; si no, usamos la hora actual UTC
+            turno.FechaCierre = dto.FechaCierre ?? DateTime.UtcNow;
             turno.UsuarioSupervisorId = supervisor.Id;
             turno.EfectivoCalculado = efectivoCalculado;
             turno.EfectivoReportado = dto.EfectivoReportado;
