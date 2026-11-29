@@ -1,4 +1,5 @@
 using FlowFood.Data;
+using FlowFood.Models;
 using FlowFood.Models.Dtos;
 using FlowFood.Repositorio.IRepositorio;
 using Microsoft.EntityFrameworkCore;
@@ -22,16 +23,19 @@ namespace FlowFood.Repositorio
         public async Task<List<ReporteNominaDto>> GenerarReporteNominaAsync(DateTime fechaInicio, DateTime fechaFin)
         {
             var reporte = new List<ReporteNominaDto>();
+            var inicioDia = fechaInicio.Date;
+            var finDia = fechaFin.Date;
+            var finAjustado = finDia.AddDays(1).AddTicks(-1);
 
-            // Ajustamos la fecha fin para abarcar hasta las 23:59:59 de ese día
-            var finAjustado = fechaFin.Date.AddDays(1).AddTicks(-1);
-
-            // Obtenemos solo empleados activos
             var empleados = await _context.Empleados.Where(e => e.Estado).ToListAsync();
 
-            // Obtenemos todas las asistencias del rango
             var asistencias = await _context.Asistencias
-                .Where(a => a.FechaHora >= fechaInicio.Date && a.FechaHora <= finAjustado)
+                .Where(a => a.FechaHora >= inicioDia && a.FechaHora <= finAjustado)
+                .ToListAsync();
+
+            // Traemos incidencias que se traslapen con el rango de la nómina
+            var incidencias = await _context.Incidencias
+                .Where(i => i.FechaInicio.Date <= finDia && i.FechaFin.Date >= inicioDia)
                 .ToListAsync();
 
             foreach (var empleado in empleados)
@@ -41,17 +45,71 @@ namespace FlowFood.Repositorio
                     .OrderBy(a => a.FechaHora)
                     .ToList();
 
-                int totalMinutos = 0;
-                int totalMinutosRetardo = 0;
+                var incidenciasEmpleado = incidencias
+                    .Where(i => i.EmpleadoId == empleado.Id)
+                    .ToList();
 
-                // Agrupamos por día para no mezclar turnos de fechas diferentes
+                int totalMinutosTrabajados = 0;
+                int totalMinutosIncidenciasPagadas = 0;
+                int totalMinutosRetardo = 0;
+                int diasConPrimaVacacional = 0;
+
+                // Conjunto de fechas cubiertas por alguna incidencia para evitar doble pago
+                var fechasConIncidencia = new HashSet<DateTime>();
+                var resumenIncidencias = new List<IncidenciaResumenDto>();
+
+                // 1. Procesamos Incidencias dentro del periodo (excluyendo domingos)
+                foreach (var inc in incidenciasEmpleado)
+                {
+                    var desde = inc.FechaInicio.Date < inicioDia ? inicioDia : inc.FechaInicio.Date;
+                    var hasta = inc.FechaFin.Date > finDia ? finDia : inc.FechaFin.Date;
+                    int diasAplicados = 0;
+
+                    for (var dia = desde; dia <= hasta; dia = dia.AddDays(1))
+                    {
+                        if (dia.DayOfWeek == DayOfWeek.Sunday) continue; // Domingo es descanso fijo
+
+                        fechasConIncidencia.Add(dia);
+                        diasAplicados++;
+
+                        // Tipo 1 (Permiso con goce) y Tipo 4 (Vacaciones) pagan jornada completa (480 min)
+                        if (inc.TipoIncidencia == 1 || inc.TipoIncidencia == 4)
+                        {
+                            totalMinutosIncidenciasPagadas += MINUTOS_JORNADA_DIARIA;
+                        }
+
+                        if (inc.TipoIncidencia == 4 && inc.PagarPrimaVacacional)
+                        {
+                            diasConPrimaVacacional++;
+                        }
+                    }
+
+                    if (diasAplicados > 0)
+                    {
+                        resumenIncidencias.Add(new IncidenciaResumenDto
+                        {
+                            Id = inc.Id,
+                            TipoIncidencia = inc.TipoIncidencia,
+                            NombreTipo = ObtenerNombreTipoIncidencia(inc.TipoIncidencia),
+                            FechaInicio = inc.FechaInicio,
+                            FechaFin = inc.FechaFin,
+                            DiasAplicados = diasAplicados,
+                            PagarPrimaVacacional = inc.PagarPrimaVacacional,
+                            FolioImss = inc.FolioImss,
+                            Comentarios = inc.Comentarios
+                        });
+                    }
+                }
+
+                // 2. Procesamos Asistencias (checadas)
                 var porDias = asistenciasEmpleado.GroupBy(a => a.FechaHora.Date);
 
                 foreach (var dia in porDias)
                 {
-                    var checadas = dia.ToList();
+                    // Si el día ya tiene una incidencia registrada, no duplicamos cálculo
+                    if (fechasConIncidencia.Contains(dia.Key)) continue;
 
-                    // Extraemos las 4 checadas: 1=Entrada, 2=Entrada al Comedor, 3=Salida del Comedor, 4=Salida
+                    var checadas = dia.ToList();
                     var entrada = checadas.FirstOrDefault(c => c.TipoChecada == 1);
                     var entradaComida = checadas.FirstOrDefault(c => c.TipoChecada == 2);
                     var salidaComida = checadas.FirstOrDefault(c => c.TipoChecada == 3);
@@ -59,10 +117,8 @@ namespace FlowFood.Repositorio
 
                     if (entrada == null) continue;
 
-                    // Hora oficial de entrada de ese día: 8:00 AM
                     DateTime horaOficialDia = dia.Key.Add(HORA_ENTRADA_OFICIAL);
 
-                    // 1. Calculamos retardo si checó a partir de las 8:01 AM
                     int retardoDia = 0;
                     if (entrada.FechaHora > horaOficialDia)
                     {
@@ -70,45 +126,43 @@ namespace FlowFood.Repositorio
                         totalMinutosRetardo += retardoDia;
                     }
 
-                    // Si llegó antes de las 8:00 AM, el conteo efectivo inicia a las 8:00 AM
                     DateTime inicioEfectivo = entrada.FechaHora < horaOficialDia ? horaOficialDia : entrada.FechaHora;
-
                     int minutosDia = 0;
 
-                    // Bloque 1: De la Entrada (o 8:00 AM) a la Entrada al Comedor
                     if (entradaComida != null && entradaComida.FechaHora > inicioEfectivo)
                     {
                         minutosDia += (int)Math.Floor((entradaComida.FechaHora - inicioEfectivo).TotalMinutes);
                     }
 
-                    // Bloque 2: De la Salida del Comedor a la Salida final
                     if (salidaComida != null && salida != null && salida.FechaHora > salidaComida.FechaHora)
                     {
                         minutosDia += (int)Math.Floor((salida.FechaHora - salidaComida.FechaHora).TotalMinutes);
                     }
-                    // Caso alternativo: Si ese día solo registró Entrada (1) y Salida (4) sin comedor
                     else if (entradaComida == null && salidaComida == null && salida != null && salida.FechaHora > inicioEfectivo)
                     {
                         minutosDia += (int)Math.Floor((salida.FechaHora - inicioEfectivo).TotalMinutes);
                     }
 
-                    // Topamos los minutos del día a (480 min - retardoDia) para que el retardo de las 8:00 AM
-                    // siempre se descuente proporcionalmente y no se compense saliendo más tarde
                     int maximoPermitidoDia = Math.Max(0, MINUTOS_JORNADA_DIARIA - retardoDia);
                     if (minutosDia > maximoPermitidoDia)
                     {
                         minutosDia = maximoPermitidoDia;
                     }
 
-                    totalMinutos += minutosDia;
+                    totalMinutosTrabajados += minutosDia;
                 }
 
-                // Solo agregamos al reporte a los empleados que registraron minutos trabajados
-                if (totalMinutos > 0 || totalMinutosRetardo > 0)
+                // Incluimos al empleado si trabajó, tuvo retardo o tuvo alguna incidencia en el periodo
+                if (totalMinutosTrabajados > 0 || totalMinutosIncidenciasPagadas > 0 || totalMinutosRetardo > 0 || resumenIncidencias.Any())
                 {
                     decimal pagoPorMinuto = empleado.SalarioSemanal / MINUTOS_SEMANALES_BASE;
                     decimal descuentoPorRetardos = Math.Round(totalMinutosRetardo * pagoPorMinuto, 2);
-                    decimal totalAPagar = Math.Round(totalMinutos * pagoPorMinuto, 2);
+
+                    // Prima vacacional = 25% del salario de los días de vacaciones con el check activo
+                    decimal primaVacacional = Math.Round(diasConPrimaVacacional * MINUTOS_JORNADA_DIARIA * pagoPorMinuto * 0.25m, 2);
+
+                    decimal pagoBase = Math.Round((totalMinutosTrabajados + totalMinutosIncidenciasPagadas) * pagoPorMinuto, 2);
+                    decimal totalAPagar = pagoBase + primaVacacional;
 
                     reporte.Add(new ReporteNominaDto
                     {
@@ -116,16 +170,45 @@ namespace FlowFood.Repositorio
                         NombreEmpleado = empleado.Nombre,
                         SalarioSemanal = empleado.SalarioSemanal,
                         PagoPorMinuto = Math.Round(pagoPorMinuto, 4),
-                        TotalMinutosTrabajados = totalMinutos,
+                        TotalMinutosTrabajados = totalMinutosTrabajados,
+                        MinutosIncidenciasPagadas = totalMinutosIncidenciasPagadas,
                         MinutosRetardo = totalMinutosRetardo,
                         DescuentoRetardos = descuentoPorRetardos,
+                        PrimaVacacional = primaVacacional,
                         TotalAPagar = totalAPagar,
-                        TotalAsistencias = asistenciasEmpleado.Count
+                        TotalAsistencias = asistenciasEmpleado.Count,
+                        Incidencias = resumenIncidencias
                     });
                 }
             }
 
             return reporte.OrderBy(r => r.NombreEmpleado).ToList();
         }
+
+        public async Task<Incidencia> CrearIncidenciaAsync(Incidencia incidencia)
+        {
+            await _context.Incidencias.AddAsync(incidencia);
+            await _context.SaveChangesAsync();
+            return incidencia;
+        }
+
+        public async Task<bool> EliminarIncidenciaAsync(int id)
+        {
+            var inc = await _context.Incidencias.FindAsync(id);
+            if (inc == null) return false;
+
+            _context.Incidencias.Remove(inc);
+            return await _context.SaveChangesAsync() > 0;
+        }
+
+        private static string ObtenerNombreTipoIncidencia(int tipo) => tipo switch
+        {
+            1 => "Permiso c/goce",
+            2 => "Permiso s/goce",
+            3 => "Incapacidad",
+            4 => "Vacaciones",
+            5 => "Falta",
+            _ => "Otra"
+        };
     }
 }

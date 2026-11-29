@@ -19,6 +19,7 @@ namespace FlowFood.Data
     public DbSet<Comanda> Comandas { get; set; }
     public DbSet<ComandaDetalle> ComandaDetalles { get; set; }
     public DbSet<Empleado> Empleados { get; set; }
+    public DbSet<Incidencia> Incidencias { get; set; }
     public DbSet<Inventario> Inventarios { get; set; }
     public DbSet<MetodoPago> MetodosPago { get; set; }
     public DbSet<MotivoBaja> MotivosBaja { get; set; }
