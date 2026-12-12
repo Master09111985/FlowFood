@@ -178,9 +178,12 @@ namespace FlowFood.Controllers
                 return BadRequest("El turno no existe o ya fue cerrado.");
 
             // CANDADO: Verificar que no existan comandas en Cocina (1) o Entregadas sin cobrar (2)
-            var comandasActivas = await _comandaRepo.GetComandasAsync();
-            if (comandasActivas.Any(c => c.Estatus == 1 || c.Estatus == 2))
-                return BadRequest("No se puede realizar el corte: aún hay comandas en preparación en cocina o pendientes por cobrar.");
+            if (!EsTurnoDeDiaAnterior(turno.FechaApertura))
+            {
+                var comandasActivas = await _comandaRepo.GetComandasAsync();
+                if (comandasActivas.Any(c => c.Estatus == 1 || c.Estatus == 2))
+                    return BadRequest("No se puede realizar el corte: aún hay comandas en preparación en cocina o pendientes por cobrar.");
+            }
 
             // Validar credenciales
             var supervisor = await _cajaRepo.AutenticarSupervisorAsync(dto.SupervisorUsuario, dto.SupervisorPassword);
